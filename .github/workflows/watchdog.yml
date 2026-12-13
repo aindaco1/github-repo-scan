@@ -19,3 +19,31 @@ jobs:
       - run: node scripts/watchdog.mjs
         env:
           RADAR_HEALTH_URL: ${{ vars.RADAR_HEALTH_URL }}
+
+  # Refresh this workflow even when the independent delivery check fails.
+  keepalive:
+    if: >-
+      github.repository == 'aindaco1/github-repo-scan' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Renew the watchdog before GitHub's 60-day inactivity cutoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/watchdog.yml"
+          state=$(gh api "$workflow" --jq '.state')
+          if [[ "$state" != active && "$state" != disabled_inactivity ]]; then
+            echo "Leaving the watchdog unchanged because its state is $state"
+            if [[ "$state" == disabled_manually ]]; then exit 0; fi
+            exit 1
+          fi
+          gh api --method PUT "$workflow/enable"
+          state=$(gh api "$workflow" --jq '.state')
+          echo "Watchdog state after renewal is $state"
+          [[ "$state" == active ]]
