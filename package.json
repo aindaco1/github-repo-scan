@@ -44,5 +44,12 @@
   "allowScripts": {
     "esbuild@0.28.1": true,
     "workerd@1.20260911.1": true
+  },
+  "overrides": {
+    "miniflare@5.20260911.1-alpha": {
+      "sharp": "0.35.6",
+      "undici": "7.30.5",
+      "ws": "8.23.2"
+    }
   }
 }
