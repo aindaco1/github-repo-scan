@@ -6,8 +6,8 @@ deterministic and have no Jev request or credential dependency. Normal CI is off
 
 ## Shared implementation
 
-The consumer pins Platform `60d439b887f1244f82ff232c849d74152b28c776` and
-`@dustwave/test-core` **0.3.0**. Its `jev` export owns request construction,
+The consumer pins Platform `1052735303650a97137dfba6f9d95376f1a56f27` and
+`@dustwave/test-core` **0.9.0**. Exact decimal ties at the minimum margin qualify. Its `jev` export owns request construction,
 response validation, review decisions and bounded Cloudflare transport. This
 repository owns the synthetic cases, report capture, requirements, budgets,
 credential acquisition, evidence and interpretation. There is no copied API client.
