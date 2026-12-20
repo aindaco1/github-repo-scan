@@ -99,6 +99,45 @@ it("collects complete issue/PR inventory, pins checks/docs and marks a moving PR
   expect(calls.some((p) => p.includes("commits/head-1/check-runs"))).toBe(true);
   expect(result.docs[0].url).toContain("/source-sha/README.md");
 });
+it("collects failed jobs even when a newer run was neutral", async () => {
+  const { api } = client();
+  const pages = api.pages;
+  api.windowRuns = async () =>
+    ["failure", "neutral"].map((conclusion, id) => ({
+      id: id + 1,
+      workflow_id: 10,
+      run_attempt: 1,
+      status: "completed",
+      conclusion,
+      event: "push",
+      head_branch: "main",
+      created_at: `2026-09-0${id + 1}`,
+    }));
+  api.pages = (name: string, path: string) =>
+    path.endsWith("/runs/1/attempts/1/jobs")
+      ? [{ name: "Simulator", conclusion: "cancelled", steps: [] }]
+      : pages(name, path);
+  const result = await collectRepository(api, repo(), {});
+  expect(result.jobs["1"][0].name).toBe("Simulator");
+});
+it("marks clipped checklists and preserves bodies at the limit", async () => {
+  const { api } = client();
+  const pages = api.pages;
+  api.pages = (name: string, path: string) =>
+    path.includes("/issues?")
+      ? [4000, 4001].map((n) => ({
+          ...pr,
+          number: n,
+          labels: [],
+          assignees: [],
+          body: "x".repeat(n),
+        }))
+      : pages(name, path);
+  const { issues } = await collectRepository(api, repo(), {});
+  expect(issues[0].body).toBe("x".repeat(4000));
+  expect(issues[1].body).toContain("Full text on GitHub");
+  expect(issues[1].body.length).toBeLessThanOrEqual(4000);
+});
 it("denied endpoints preserve independent data and explicit coverage gaps", async () => {
   const { api } = client(["/issues?", "/pulls?"]);
   const result = await collectRepository(api, repo(), {

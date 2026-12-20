@@ -1,5 +1,9 @@
 import type { Collected, Context, Finding, Disposition } from "../types.ts";
-import { hash, failureConclusions as failures } from "../util.ts";
+import {
+  hash,
+  failureConclusions as failures,
+  isMeaningfulRun,
+} from "../util.ts";
 export async function classify(
   c: Collected,
   context: Context = {},
@@ -81,11 +85,7 @@ export async function classify(
         Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
         b.attempt - a.attempt,
     );
-    const meaningful = runs.filter(
-      (r) =>
-        r.status === "completed" &&
-        !["cancelled", "skipped", "neutral"].includes(r.conclusion),
-    );
+    const meaningful = runs.filter(isMeaningfulRun);
     const latest = meaningful[0];
     if (!latest) continue;
     const workflow = c.workflows.find((w) => w.id === latest.workflowId);
@@ -111,6 +111,7 @@ export async function classify(
         latest.branch !== c.repo.default_branch);
     const jobs = c.jobs[String(latest.id)] ?? [];
     const failed = jobs.filter((j) => failures.has(j.conclusion));
+    const cancelled = jobs.filter((j) => j.conclusion === "cancelled");
     const step = failed
       .flatMap((j) =>
         (j.steps ?? [])
@@ -119,6 +120,17 @@ export async function classify(
       )
       .slice(0, 5)
       .join("; ");
+    const investigation =
+      !failed.length &&
+      cancelled.length &&
+      cancelled.every((j) => j.steps?.length === 0)
+        ? `GitHub cancelled ${cancelled
+            .slice(0, 5)
+            .map((j) => j.name)
+            .join(
+              ", ",
+            )} with no recorded steps. Check the job annotations for runner availability and confirm a retry is safe before changing code.`
+        : `Inspect ${step || "the failed run and job annotations"}, reproduce through that workflow entry point, and add a regression check before repairing. Recheck current source and deployment separately.`;
     await add({
       id: `${c.repo.id}:actions:${scope}`,
       kind: "actions",
@@ -155,7 +167,7 @@ export async function classify(
           : []),
       ],
       recommendation: failing
-        ? `${historical ? "Confirm whether this archived, retired, removed-branch, or closed-PR path still matters before proposing work. " : ""}Inspect ${step || "the failed run and job annotations"}, reproduce through that workflow entry point, and add a regression check before repairing. Recheck current source and deployment separately.`
+        ? `${historical ? "Confirm whether this archived, retired, removed-branch, or closed-PR path still matters before proposing work. " : ""}${investigation}`
         : "A newer successful run in the same workflow/event/branch supersedes the failure. Check any separate deployment or acceptance gate before declaring the project ready.",
     });
   }

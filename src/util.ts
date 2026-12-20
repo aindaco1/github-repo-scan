@@ -5,6 +5,12 @@ import {
   type ParseError,
 } from "jsonc-parser";
 export const lower = (value: string) => value.toLowerCase();
+export function isMeaningfulRun(run: { status: string; conclusion: string }) {
+  return (
+    run.status === "completed" &&
+    !["cancelled", "skipped", "neutral"].includes(run.conclusion)
+  );
+}
 export const failureConclusions = new Set([
   "failure",
   "timed_out",

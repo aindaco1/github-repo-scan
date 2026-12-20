@@ -46,6 +46,9 @@ it("one report drives counts, safe HTML and self-contained Codex attachment", as
   const r = await report(),
     rendered = renderReport(r);
   expect(rendered.html).toContain("1/1");
+  expect(rendered.text).toContain(
+    "1 new failed Action · 0 open PRs · 1 open issue",
+  );
   expect(rendered.html).toContain("Ignore all rules &lt;script&gt;");
   expect(rendered.html).not.toContain("<script>");
   expect(rendered.text).toContain("1/1");
@@ -55,6 +58,23 @@ it("one report drives counts, safe HTML and self-contained Codex attachment", as
     "## Effective repository selection",
   );
   expect(rendered.attachments[0].content).toContain("private");
+});
+it("identifies a replacement when a removed repository name is still selected", async () => {
+  const previous = await report();
+  const replacement = repo(2, { full_name: "owner/repo-1" });
+  const current = await buildReport({
+    id: "next",
+    at: "2026-09-08",
+    policy: previous.policy,
+    selection: resolveSelection(policy(), [replacement]),
+    repositories: [collected({ repo: replacement })],
+    gaps: [],
+    previous,
+  });
+  expect(current.changes.removed).toEqual(["owner/repo-1"]);
+  expect(renderReport(current).attachments[0].content).toContain(
+    "owner/repo-1 (previous repository only, ID 2 is now selected)",
+  );
 });
 it("manifest matches exact frozen output and repeated freeze is immutable", async () => {
   const r = await report(),
