@@ -1,6 +1,24 @@
 import { it, expect } from "vitest";
 import { classify } from "../src/triage/classify.ts";
 import { collected, run, repo } from "./helpers.ts";
+it("distinguishes cancelled jobs with no steps from a failing step", async () => {
+  const jobs: any[] = [
+    { name: "Build", conclusion: "success" },
+    { name: "Simulator", conclusion: "cancelled", steps: [] },
+  ];
+  const c = collected({ runs: [run()], jobs: { "5": jobs } });
+  const [finding] = await classify(c);
+  expect(finding.state).toBe("active_failure");
+  expect(finding.recommendation).toContain("Simulator");
+  expect(finding.recommendation).toContain("runner");
+  expect(finding.recommendation).not.toContain("regression");
+  jobs.push({
+    name: "Test",
+    conclusion: "failure",
+    steps: [{ name: "Assertions", conclusion: "failure" }],
+  });
+  expect((await classify(c))[0].recommendation).toContain("Test / Assertions");
+});
 it("only equivalent scope success resolves a failure", async () => {
   const c = collected({
     runs: [

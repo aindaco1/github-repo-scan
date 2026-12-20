@@ -1,7 +1,24 @@
 import { GitHubClient } from "./client.ts";
-import { code, encodeRepo, hash, textBound, githubUrl } from "../util.ts";
+import {
+  code,
+  encodeRepo,
+  failureConclusions,
+  hash,
+  isMeaningfulRun,
+  textBound,
+  githubUrl,
+} from "../util.ts";
 import type { Collected, Context, Repo } from "../types.ts";
 import { collectArtifacts } from "./artifacts.ts";
+function bodyExcerpt(body: unknown) {
+  const limit = 4000;
+  const marker = "…\n[Excerpt. Full text on GitHub.]";
+  const text = textBound(body, limit + 1);
+  return text.length > limit
+    ? text.slice(0, limit - marker.length) + marker
+    : text;
+}
+
 export async function collectRepository(
   client: GitHubClient,
   repo: Repo,
@@ -62,7 +79,7 @@ export async function collectRepository(
         id: i.id,
         number: i.number,
         title: textBound(i.title, 500),
-        body: textBound(i.body),
+        body: bodyExcerpt(i.body),
         url: githubUrl(i.html_url),
         createdAt: i.created_at,
         updatedAt: i.updated_at,
@@ -88,7 +105,7 @@ export async function collectRepository(
           number: pr.number,
           title: textBound(pr.title, 500),
           url: githubUrl(pr.html_url),
-          body: textBound(pr.body),
+          body: bodyExcerpt(pr.body),
           draft: pr.draft,
           headSha: head,
           baseSha: pr.base.sha,
@@ -219,23 +236,9 @@ export async function collectRepository(
   const scopes = new Set<string>();
   for (const run of result.runs) {
     const scope = `${run.workflowId}:${run.event}:${run.branch}`;
-    if (
-      scopes.has(scope) ||
-      run.status !== "completed" ||
-      ["skipped", "cancelled"].includes(run.conclusion)
-    )
-      continue;
+    if (scopes.has(scope) || !isMeaningfulRun(run)) continue;
     scopes.add(scope);
-    if (
-      ![
-        "failure",
-        "timed_out",
-        "action_required",
-        "startup_failure",
-        "stale",
-      ].includes(run.conclusion)
-    )
-      continue;
+    if (!failureConclusions.has(run.conclusion)) continue;
     await attempt(`run_${run.id}_jobs`, async () => {
       result.jobs[String(run.id)] = (
         await client.pages(
